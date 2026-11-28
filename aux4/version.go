@@ -1,2 +1,2 @@
 package aux4
-var Version = "5.2.19"
+var Version = "5.2.20"
