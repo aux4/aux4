@@ -97,16 +97,16 @@ jobs:
       - name: Build
         run: |
           # Darwin
-          GOOS=darwin GOARCH=amd64 go build -o package/dist/darwin/amd64/aux4 .
-          GOOS=darwin GOARCH=arm64 go build -o package/dist/darwin/arm64/aux4 .
+          GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o package/dist/darwin/amd64/aux4 .
+          GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o package/dist/darwin/arm64/aux4 .
           # Linux
-          GOOS=linux GOARCH=amd64 go build -o package/dist/linux/amd64/aux4 .
-          GOOS=linux GOARCH=arm64 go build -o package/dist/linux/arm64/aux4 .
-          GOOS=linux GOARCH=386 go build -o package/dist/linux/386/aux4 .
+          GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o package/dist/linux/amd64/aux4 .
+          GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o package/dist/linux/arm64/aux4 .
+          GOOS=linux GOARCH=386 go build -ldflags="-s -w" -o package/dist/linux/386/aux4 .
           # Windows
-          GOOS=windows GOARCH=amd64 go build -o package/dist/windows/amd64/aux4.exe .
-          GOOS=windows GOARCH=arm64 go build -o package/dist/windows/arm64/aux4.exe .
-          GOOS=windows GOARCH=386 go build -o package/dist/windows/386/aux4.exe .
+          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o package/dist/windows/amd64/aux4.exe .
+          GOOS=windows GOARCH=arm64 go build -ldflags="-s -w" -o package/dist/windows/arm64/aux4.exe .
+          GOOS=windows GOARCH=386 go build -ldflags="-s -w" -o package/dist/windows/386/aux4.exe .
           chmod -R +x package/dist/*
 
       - name: Generate package metadata
@@ -125,6 +125,17 @@ jobs:
             -w /workspace/package \
             aux4/aux4:latest \
             aux4 pkger build .
+
+      - name: Verify archive fits Hub upload limits
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          archive="package/aux4_aux4_${VERSION}.zip"
+          size=$(stat --format=%s "$archive")
+          if (( size > 50 * 1024 * 1024 )); then
+            echo "::error::Hub accepts archives up to 50 MiB; built ${size} bytes."
+            exit 1
+          fi
 
       - name: Mint hub publish token
         id: mint
@@ -165,6 +176,29 @@ jobs:
             --entrypoint sh \
             aux4/aux4:latest \
             -c "aux4 aux4 pkger publish aux4_aux4_${VERSION}.zip"
+
+      - name: Verify published platform digests
+        working-directory: package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REGISTRY: ${{ github.ref_name == 'dev' && 'https://dev.api.hub.aux4.io/v1/packages' || 'https://api.hub.aux4.io/v1/packages' }}
+        run: |
+          set -euo pipefail
+          url="$REGISTRY/public/aux4/aux4/$VERSION/spec"
+          spec="$RUNNER_TEMP/published-cli-spec.json"
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 8 "$url" -o "$spec" && jq -e '.sha256 | type == "object"' "$spec" >/dev/null; then
+              break
+            fi
+            sleep 3
+          done
+          platforms=(darwin/amd64 darwin/arm64 linux/386 linux/amd64 linux/arm64 windows/386 windows/amd64 windows/arm64)
+          for platform in "${platforms[@]}"; do
+            file="${platform/\//_}_aux4_aux4_${VERSION}.zip"
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg p "$platform" --arg d "$digest" --arg v "$VERSION" \
+              '.scope == "aux4" and .name == "aux4" and .repository == "public" and .version == $v and .sha256[$p] == $d' "$spec" >/dev/null
+          done
 
       - name: Cleanup generated files
         run: rm -f package/.aux4 package/LICENSE package/README.md
