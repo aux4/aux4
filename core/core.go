@@ -37,22 +37,25 @@ func WritePackage(path string, pack Package) error {
 }
 
 type Package struct {
-	Path         string     `json:"-"`
-	Repository   string     `json:"repository,omitempty"`
-	Scope        string     `json:"scope"`
-	Name         string     `json:"name"`
-	Version      string     `json:"version"`
-	License      string     `json:"license"`
-	Description  string     `json:"description"`
-	Git          string     `json:"git"`
-	Website      string     `json:"website"`
-	Dependencies []string   `json:"dependencies"`
-	System       [][]string `json:"system"`
-	Platforms    []string   `json:"platforms"`
-	Distribution []string   `json:"dist"`
-	Tags         []string   `json:"tags"`
-	Profiles     []Profile  `json:"profiles"`
-	Hooks        []Hook     `json:"hooks,omitempty"`
+	Type         string          `json:"type,omitempty"`
+	Private      *bool           `json:"private,omitempty"`
+	Cloud        json.RawMessage `json:"cloud,omitempty"`
+	Path         string          `json:"-"`
+	Repository   string          `json:"repository,omitempty"`
+	Scope        string          `json:"scope"`
+	Name         string          `json:"name"`
+	Version      string          `json:"version"`
+	License      string          `json:"license"`
+	Description  string          `json:"description"`
+	Git          string          `json:"git"`
+	Website      string          `json:"website"`
+	Dependencies []string        `json:"dependencies"`
+	System       [][]string      `json:"system"`
+	Platforms    []string        `json:"platforms"`
+	Distribution []string        `json:"dist"`
+	Tags         []string        `json:"tags"`
+	Profiles     []Profile       `json:"profiles"`
+	Hooks        []Hook          `json:"hooks,omitempty"`
 }
 
 func (pack *Package) GetProfile(name string) (*Profile, bool) {
